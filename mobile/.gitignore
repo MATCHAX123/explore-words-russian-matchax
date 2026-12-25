@@ -1,0 +1,11 @@
+# 精简仓库：只提交 mobile/ 核心源码。
+# android/、ios/ 原生工程不进仓库，由 cap add 在本地或 GitHub Actions 云端现场生成；
+# www/ 是 sync-www 同步生成的前端，也不进仓库。
+node_modules/
+www/
+android/
+ios/
+*.apk
+*.aab
+*.ipa
+.DS_Store
