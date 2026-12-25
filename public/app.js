@@ -1,5 +1,19 @@
 'use strict';
-/* 俄语炼词前端：零依赖单页应用。所有数据来自 /api/*，不硬编码研究结果。 */
+/* Slovo 前端：零依赖单页应用。所有数据来自 /api/*，不硬编码研究结果。 */
+
+/*
+ * API 地址：网页版（Render 域名 / 本地开发）用相对路径，行为与原来一致；
+ * Capacitor 手机 App 内（window.Capacitor 存在，或 capacitor:/file: 协议）
+ * 没有同源后端，改连 Render 线上后端。API Key 只在服务器上，App 内不含任何密钥。
+ */
+const API_BASE = (() => {
+  const inApp = typeof window !== 'undefined' && (
+    Boolean(window.Capacitor) ||
+    window.location.protocol === 'capacitor:' ||
+    window.location.protocol === 'file:'
+  );
+  return inApp ? 'https://explorewordsrussianmatchax.onrender.com' : '';
+})();
 
 const $ = (sel) => document.querySelector(sel);
 const state = {
@@ -33,7 +47,7 @@ function esc(value) {
 }
 
 async function api(path, options) {
-  const res = await fetch(path, Object.assign(
+  const res = await fetch(API_BASE + path, Object.assign(
     { headers: { 'Content-Type': 'application/json' } }, options || {}
   ));
   const data = await res.json().catch(() => ({}));
@@ -309,7 +323,7 @@ function renderBoard() {
         ['A 已经做得正确的部分', review.correct], ['B 研究中存在的错误', review.errors],
         ['C 遗漏的重要知识', review.missing], ['D 分类和逻辑调整', review.adjustments],
         ['E 需要进一步验证', review.toVerify], ['F 值得新增的研究维度', review.newDimensions],
-        ['G 炼词方法优化', review.methodImprovements], ['理论改进建议', review.theorySuggestions],
+        ['G 研究方法优化', review.methodImprovements], ['理论改进建议', review.theorySuggestions],
       ];
       for (const [title, list] of groups) {
         if (Array.isArray(list) && list.length) {
@@ -669,5 +683,9 @@ async function loadAdmin() {
 }
 
 /* ---------- 启动 ---------- */
+// 导出链接在 App 内也要指向线上后端（网页版 API_BASE 为空，href 不变）
+for (const link of document.querySelectorAll('a[href="/api/export"]')) {
+  link.href = API_BASE + '/api/export';
+}
 loadHealth();
 showView('home');
