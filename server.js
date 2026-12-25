@@ -187,6 +187,41 @@ function mergeExpansion(record, delta) {
   return added;
 }
 
+
+/* ---------- 会员（个人微信收款码 + 手动开通） ---------- */
+
+const MEMBERSHIP_PRICE = 30; // 元/月
+const MEMBERSHIP_DAYS = 30;
+const FREE_DAILY_RESEARCH_LIMIT = 3; // 非会员每天免费新研究次数（已研究词条查看不受限）
+const QR_PATH = path.join(PUBLIC_DIR, 'wechat-pay-qr.png');
+
+function qrConfigured() {
+  try { return fs.existsSync(QR_PATH); } catch (_) { return false; }
+}
+
+function membershipInfo(db) {
+  const expiresAt = (db.profile && db.profile.membershipExpiresAt) || null;
+  const isMember = Boolean(expiresAt && new Date(expiresAt).getTime() > Date.now());
+  const today = new Date().toISOString().slice(0, 10);
+  const usage = db.usage && db.usage.date === today ? db.usage : { date: today, researchCount: 0 };
+  return {
+    isMember,
+    membershipExpiresAt: expiresAt,
+    price: MEMBERSHIP_PRICE,
+    days: MEMBERSHIP_DAYS,
+    qrConfigured: qrConfigured(),
+    freeDailyLimit: FREE_DAILY_RESEARCH_LIMIT,
+    usedToday: usage.researchCount || 0,
+    remainingToday: isMember ? null : Math.max(0, FREE_DAILY_RESEARCH_LIMIT - (usage.researchCount || 0)),
+  };
+}
+
+function recordResearchUsage(db) {
+  const today = new Date().toISOString().slice(0, 10);
+  if (!db.usage || db.usage.date !== today) db.usage = { date: today, researchCount: 0 };
+  db.usage.researchCount = (db.usage.researchCount || 0) + 1;
+}
+
 /* ---------- 管理员 ---------- */
 
 function adminConfigured() {
@@ -245,7 +280,13 @@ async function handleApi(req, res, url) {
     if (existing && !body.force) {
       return sendJson(res, 200, { ok: true, cached: true, record: existing });
     }
+    const member = membershipInfo(db);
+    if (!member.isMember && member.remainingToday <= 0) {
+      return sendError(res, 403, 'FREE_LIMIT_REACHED',
+        `免费版每天可新研究 ${FREE_DAILY_RESEARCH_LIMIT} 个词，今天的次数已用完。已研究词条仍可正常查看；开通会员（${MEMBERSHIP_PRICE} 元/月）后不限次数。`);
+    }
     const research = await gemini.generateJson(researchPrompt(v.word));
+    if (!member.isMember) recordResearchUsage(db);
     const now = new Date().toISOString();
     const record = existing || {
       word: v.word, normalized: v.normalized, version: 1,
@@ -324,7 +365,7 @@ async function handleApi(req, res, url) {
   }
 
   if (req.method === 'GET' && pathName === '/api/profile') {
-    return sendJson(res, 200, { ok: true, profile: db.profile || {} });
+    return sendJson(res, 200, { ok: true, profile: db.profile || {}, membership: membershipInfo(db) });
   }
 
   if (req.method === 'POST' && pathName === '/api/profile') {
@@ -343,25 +384,58 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { ok: true, profile: db.profile });
   }
 
+  if (req.method === 'GET' && pathName === '/api/membership/status') {
+    const latest = (db.orders || []).find((o) => o.status !== 'simulated') || null;
+    return sendJson(res, 200, { ok: true, membership: membershipInfo(db), latestOrder: latest });
+  }
+
   if (req.method === 'POST' && pathName === '/api/membership/order') {
     const body = await readBody(req);
-    const plans = { monthly: { name: '月付', price: '待定价' }, yearly: { name: '年付', price: '待定价' } };
-    const plan = plans[body.plan];
-    if (!plan) return sendError(res, 400, 'PLAN_INVALID', '请选择月付或年付方案。');
+    if (body.plan && body.plan !== 'monthly') {
+      return sendError(res, 400, 'PLAN_INVALID', '目前只有月付方案（30 元/月）。');
+    }
+    const contact = String(body.contact || (db.profile && db.profile.displayName) || '').trim().slice(0, 100);
+    if (!contact) {
+      return sendError(res, 400, 'CONTACT_REQUIRED', '请填写联系方式（微信昵称或邮箱），方便管理员核对开通。');
+    }
+    const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
     const order = {
-      id: 'sim-' + crypto.randomBytes(6).toString('hex'),
-      plan: body.plan,
-      planName: plan.name,
-      method: String(body.method || '未选择').slice(0, 50),
-      status: 'simulated',
-      note: '模拟订单：真实支付尚未接入，本次没有扣款。',
+      id: 'SLOVO-' + stamp + '-' + crypto.randomBytes(3).toString('hex').toUpperCase(),
+      plan: 'monthly',
+      planName: '月付',
+      amount: MEMBERSHIP_PRICE,
+      currency: 'CNY',
+      method: 'wechat-personal-qr',
+      contact,
+      status: 'pending',
+      proofNote: '',
       createdAt: new Date().toISOString(),
+      submittedAt: null,
+      reviewedAt: null,
     };
     db.orders = db.orders || [];
     db.orders.unshift(order);
-    store.audit('membership-order-simulated', order.id);
+    store.audit('membership-order-created', order.id);
     await store.save();
-    return sendJson(res, 200, { ok: true, order });
+    return sendJson(res, 200, { ok: true, order, membership: membershipInfo(db) });
+  }
+
+  if (req.method === 'POST' && pathName === '/api/membership/order/submit') {
+    const body = await readBody(req);
+    const order = (db.orders || []).find((o) => o.id === String(body.orderId || ''));
+    if (!order) return sendError(res, 404, 'ORDER_NOT_FOUND', '订单不存在，请重新下单。');
+    if (order.status === 'approved') return sendError(res, 400, 'ORDER_APPROVED', '该订单已开通会员，无需重复提交。');
+    if (order.status === 'rejected') return sendError(res, 400, 'ORDER_REJECTED', '该订单已被拒绝，请重新下单。');
+    const proofNote = String(body.proofNote || '').trim().slice(0, 500);
+    if (!proofNote) {
+      return sendError(res, 400, 'PROOF_REQUIRED', '请填写付款凭证说明（微信昵称、付款时间等），方便管理员核对。');
+    }
+    order.proofNote = proofNote;
+    order.status = 'submitted';
+    order.submittedAt = new Date().toISOString();
+    store.audit('membership-order-submitted', order.id);
+    await store.save();
+    return sendJson(res, 200, { ok: true, order, membership: membershipInfo(db) });
   }
 
   /* ----- 管理员 ----- */
@@ -392,6 +466,8 @@ async function handleApi(req, res, url) {
         stats: {
           words: Object.keys(db.words).length,
           orders: (db.orders || []).length,
+          pendingOrders: (db.orders || []).filter((o) => o.status === 'pending' || o.status === 'submitted').length,
+          membership: membershipInfo(db),
           reviews: Object.values(db.words).reduce((n, w) => n + (w.reviews || []).length, 0),
           database: store.getMode(),
           geminiConfigured: gemini.isConfigured(),
@@ -400,6 +476,36 @@ async function handleApi(req, res, url) {
           audit: (db.audit || []).slice(0, 50),
         },
       });
+    }
+
+
+    if (req.method === 'GET' && pathName === '/api/admin/orders') {
+      return sendJson(res, 200, { ok: true, orders: db.orders || [], membership: membershipInfo(db) });
+    }
+
+    if (req.method === 'POST' && (pathName === '/api/admin/orders/confirm' || pathName === '/api/admin/orders/reject')) {
+      const body = await readBody(req);
+      const order = (db.orders || []).find((o) => o.id === String(body.orderId || ''));
+      if (!order) return sendError(res, 404, 'ORDER_NOT_FOUND', '订单不存在。');
+      if (order.status === 'approved') return sendError(res, 400, 'ORDER_APPROVED', '该订单已开通，不能重复处理。');
+      if (order.status === 'rejected') return sendError(res, 400, 'ORDER_REJECTED', '该订单已拒绝，不能重复处理。');
+      order.reviewedAt = new Date().toISOString();
+      if (pathName.endsWith('/confirm')) {
+        db.profile = db.profile || {};
+        const now = Date.now();
+        const current = db.profile.membershipExpiresAt ? new Date(db.profile.membershipExpiresAt).getTime() : 0;
+        const base = Math.max(now, current); // 未过期续费叠加
+        db.profile.membershipExpiresAt = new Date(base + MEMBERSHIP_DAYS * 24 * 60 * 60 * 1000).toISOString();
+        order.status = 'approved';
+        order.membershipExpiresAt = db.profile.membershipExpiresAt;
+        store.audit('membership-order-approved', order.id);
+      } else {
+        order.status = 'rejected';
+        order.rejectReason = String(body.reason || '').slice(0, 300);
+        store.audit('membership-order-rejected', order.id);
+      }
+      await store.save();
+      return sendJson(res, 200, { ok: true, order, membership: membershipInfo(db) });
     }
 
     if (req.method === 'GET' && pathName === '/api/admin/words') {
@@ -515,7 +621,7 @@ function applyCors(req, res) {
   res.setHeader('Vary', 'Origin');
   if (req.method === 'OPTIONS') {
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-admin-token');
     res.setHeader('Access-Control-Max-Age', '86400');
     res.writeHead(204);
     res.end();
