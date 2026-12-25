@@ -48,7 +48,24 @@ async function generateJson(prompt, { timeoutMs = 120000 } = {}) {
       503
     );
   }
-  const model = getModel();
+  // 主模型繁忙（503）/限流（429）/下线（404）时自动切换备用模型，
+  // 避免用户直接看到调用失败。顺序：环境变量模型 → 备用链（去重）。
+  const models = [...new Set([getModel(), 'gemini-3.6-flash', 'gemini-flash-latest', 'gemini-3.5-flash-lite'])];
+  let lastError = null;
+  for (const model of models) {
+    try {
+      return await generateJsonWithModel(key, model, prompt, timeoutMs);
+    } catch (err) {
+      lastError = err;
+      const retryable = err && (err.code === 'GEMINI_HTTP_503' || err.code === 'GEMINI_HTTP_429' ||
+        err.code === 'GEMINI_HTTP_404' || err.code === 'GEMINI_TIMEOUT' || err.code === 'GEMINI_NETWORK');
+      if (!retryable) throw err;
+    }
+  }
+  throw lastError;
+}
+
+async function generateJsonWithModel(key, model, prompt, timeoutMs) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
