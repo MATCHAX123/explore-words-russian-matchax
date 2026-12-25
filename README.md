@@ -1,4 +1,6 @@
-# 俄语炼词 · Explore Words Russian Matchax
+# Slovo · Russian Word Research
+
+（原名「俄语炼词 · Explore Words Russian Matchax」，2026-12-25 更名为 Slovo。）
 
 专业俄语语言知识研究平台。核心理念：**单词是研究入口，不是研究边界。**
 输入一个俄语词，AI 按 A–F 六大系统（形态 / 构词 / 语义 / 语法 / 搭配 / 表达）、
@@ -94,7 +96,7 @@ explore-words-russian-matchax/
    ```
    git init
    git add .
-   git commit -m "俄语炼词第一版：可部署到 Render 的独立代码库"
+   git commit -m "Slovo 第一版：可部署到 Render 的独立代码库"
    git branch -M main
    git remote add origin https://github.com/<你的GitHub用户名>/explore-words-russian-matchax.git
    git push -u origin main

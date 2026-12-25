@@ -1,6 +1,6 @@
 'use strict';
 /**
- * 俄语炼词 Explore Words Russian Matchax · 服务器
+ * Slovo · Russian Word Research · 服务器
  * 零依赖 Node.js >=18（仅可选 pg 用于 PostgreSQL）。
  * 密钥只读环境变量：GEMINI_API_KEY / ADMIN_PASSWORD / DATABASE_URL。
  */
@@ -485,10 +485,50 @@ function serveStatic(req, res, url) {
   });
 }
 
+/* ---------- CORS（手机 App 跨源调用） ---------- */
+/*
+ * 只允许 App 与本地开发来源，不放宽到任意来源。
+ * 本 API 不用 cookie 凭据（管理员走 Authorization 头），
+ * 因此不发送 Access-Control-Allow-Credentials。
+ * Capacitor 来源：iOS 为 capacitor://localhost，Android 为 https://localhost。
+ */
+const CORS_ALLOWED_ORIGINS = new Set([
+  'capacitor://localhost',
+  'ionic://localhost',
+  'https://localhost',
+  'http://localhost',
+  'https://explorewordsrussianmatchax.onrender.com',
+]);
+
+function corsOriginAllowed(origin) {
+  if (!origin) return false;
+  if (CORS_ALLOWED_ORIGINS.has(origin)) return true;
+  // 本地开发任意端口：http://localhost:xxxx / http://127.0.0.1:xxxx
+  return /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin);
+}
+
+/** 给 /api/* 响应加 CORS 头；返回 true 表示已处理 OPTIONS 预检。 */
+function applyCors(req, res) {
+  const origin = req.headers.origin;
+  if (!corsOriginAllowed(origin)) return false;
+  res.setHeader('Access-Control-Allow-Origin', origin);
+  res.setHeader('Vary', 'Origin');
+  if (req.method === 'OPTIONS') {
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    res.setHeader('Access-Control-Max-Age', '86400');
+    res.writeHead(204);
+    res.end();
+    return true;
+  }
+  return false;
+}
+
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname.startsWith('/api/')) {
+      if (applyCors(req, res)) return;
       await handleApi(req, res, url);
     } else {
       serveStatic(req, res, url);
@@ -505,7 +545,7 @@ const server = http.createServer(async (req, res) => {
 
 store.init().then(() => {
   server.listen(PORT, () => {
-    console.log(`俄语炼词已启动：http://localhost:${PORT}`);
+    console.log(`Slovo 已启动：http://localhost:${PORT}`);
     console.log(`Gemini：${gemini.isConfigured() ? '已配置（' + gemini.getModel() + '）' : '未配置 GEMINI_API_KEY，研究接口将返回明确错误'}`);
     console.log(`后台：${adminConfigured() ? '已配置 ADMIN_PASSWORD' : '未配置 ADMIN_PASSWORD，后台禁用'}`);
     console.log(`数据库：${store.getMode()}`);
