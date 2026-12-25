@@ -1,0 +1,23 @@
+# Render Blueprint：把本仓库推到 GitHub 后，在 Render 选择 New > Blueprint，选中仓库即可按此文件创建服务。
+# 目标网址（服务名未被占用时）：https://explorewordsrussianmatchax.onrender.com
+services:
+  - type: web
+    name: explorewordsrussianmatchax
+    runtime: node
+    plan: free
+    buildCommand: npm install --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      # sync: false 表示部署时在 Render 后台手动填写，值不会写进仓库。
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: ADMIN_PASSWORD
+        sync: false
+      # 正式版必须填 PostgreSQL 连接串；留空则用文件存储，Render 免费文件系统不持久。
+      - key: DATABASE_URL
+        sync: false
