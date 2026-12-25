@@ -15,7 +15,7 @@ services:
       - key: GEMINI_API_KEY
         sync: false
       - key: GEMINI_MODEL
-        value: gemini-2.5-flash
+        value: gemini-3.5-flash
       - key: ADMIN_PASSWORD
         sync: false
       # 正式版必须填 PostgreSQL 连接串；留空则用文件存储，Render 免费文件系统不持久。

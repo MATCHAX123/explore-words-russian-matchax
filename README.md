@@ -81,7 +81,7 @@ explore-words-russian-matchax/
 1. 打开 Google AI Studio（`https://aistudio.google.com`），用 Google 账号登录。
 2. 进入「Get API key / API 密钥」页面，创建一个 API Key。
 3. 把 Key 只填到环境变量（本地终端或 Render 后台），**不要发到任何聊天、不要写进代码、不要提交到 GitHub**。
-4. 默认模型是 `gemini-2.5-flash`（见 `GEMINI_MODEL`）。如果官方下线该模型或你的账号可用其他模型，
+4. 默认模型是 `gemini-3.5-flash`（见 `GEMINI_MODEL`）。如果官方下线该模型或你的账号可用其他模型，
    改环境变量 `GEMINI_MODEL` 即可，不用改代码。注意免费配额有速率与用量上限，超限时接口会返回明确提示。
 
 ---
@@ -119,7 +119,7 @@ Render 会自动重新部署（Blueprint 默认开启自动部署）。
    | 变量 | 必填 | 说明 |
    |---|---|---|
    | `GEMINI_API_KEY` | 是 | 你的 Gemini Key，只填在这里 |
-   | `GEMINI_MODEL` | 否 | 默认 `gemini-2.5-flash`，可改 |
+   | `GEMINI_MODEL` | 否 | 默认 `gemini-3.5-flash`，可改 |
    | `ADMIN_PASSWORD` | 用后台必填 | 你自己设的管理员口令；不填则后台禁用 |
    | `DATABASE_URL` | 正式版必须 | PostgreSQL 连接串，见下一节 |
    | `PORT` | 不要填 | Render 自动注入 |
