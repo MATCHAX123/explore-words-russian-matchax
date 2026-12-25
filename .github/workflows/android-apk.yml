@@ -1,0 +1,92 @@
+name: Build Android APK
+
+# 云端构建安卓 debug APK，本地不用装 Android Studio / SDK。
+# 手动触发：GitHub 仓库页 Actions → Build Android APK → Run workflow。
+# 构建完在该次运行页面底部 Artifacts 下载 app-debug-apk。
+# 注意：这是 debug 包（调试签名），可直接装到安卓手机试用，
+# 不能上架应用商店；正式上架需要 release 签名，见 mobile/README.md。
+#
+# 仓库是精简结构：只存 mobile/ 核心源码（package.json、capacitor.config.ts、
+# scripts/、assets/ 等），android/ 原生工程不进仓库，
+# 在这里用 npx cap add android 现场生成，图标也现场安装。
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'mobile/**'
+      - 'public/**'
+      - '.github/workflows/android-apk.yml'
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Capacitor 9 的安卓工程使用 Java 21（见 @capacitor/android 的 build.gradle），
+      # 用 JDK 17 会编译失败，所以这里用 21。
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Install mobile dependencies
+        working-directory: mobile
+        run: npm ci
+
+      # 只同步 www（把 ../public 复制进来）；cap sync 要等 android/ 生成后再跑，
+      # 所以这里用 sync-www 而不是 package.json 里的 sync（那个含 cap sync）。
+      - name: Sync web assets into www
+        working-directory: mobile
+        run: npm run sync-www
+
+      - name: Generate Android project (not stored in repo)
+        working-directory: mobile
+        run: |
+          if [ ! -d android ]; then
+            npx cap add android
+          else
+            echo "android/ 已存在，跳过 cap add"
+          fi
+
+      - name: Setup Python for icon script
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install app icons into Android project
+        working-directory: mobile
+        run: |
+          python -m pip install --quiet pillow
+          python scripts/install-android-icons.py
+
+      - name: Sync Capacitor Android project
+        working-directory: mobile
+        run: npx cap sync android
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses > /dev/null || true
+
+      - name: Build debug APK
+        working-directory: mobile/android
+        run: ./gradlew assembleDebug --stacktrace
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-apk
+          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
