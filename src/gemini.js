@@ -4,7 +4,7 @@
  * 绝不写进代码、绝不返回给前端、错误信息里绝不包含 Key。
  */
 
-const DEFAULT_MODEL = 'gemini-2.5-flash';
+const DEFAULT_MODEL = 'gemini-3.5-flash';
 
 function getModel() {
   return process.env.GEMINI_MODEL || DEFAULT_MODEL;
