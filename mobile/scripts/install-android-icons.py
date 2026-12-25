@@ -11,8 +11,8 @@
 - 自适应图标前景 ic_launcher_foreground.png：各密度 108dp 基准，
   源图是完整的 Q 版形象图（暖白底），整图缩进中央约 72% 安全区、
   四周透明，避免被系统圆形/圆角遮罩裁掉主体。
-- 自适应图标背景：values/ic_launcher_background.xml 写暖白 #FCE8CB
-  （取自源图角落底色，与前景图底色衔接），
+- 自适应图标背景：values/ic_launcher_background.xml 写源图四角
+  平均底色（暖白，与前景图底色衔接），
   mipmap-anydpi-v26 的 ic_launcher.xml / ic_launcher_round.xml
   统一指向 @color/ic_launcher_background + @mipmap/ic_launcher_foreground，
   并删掉模板默认的矢量背景/前景（drawable 下的网格与机器人图），免得混用。
@@ -27,7 +27,6 @@ from PIL import Image, ImageDraw
 MOBILE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 SRC = os.path.join(MOBILE_DIR, "assets", "icon.png")
 RES = os.path.join(MOBILE_DIR, "android", "app", "src", "main", "res")
-BG_HEX = "#FCE8CB"  # 源图角落底色（暖白）
 FG_SCALE = 0.72    # 自适应前景整图占画布比例（安全区）
 
 # 密度目录 -> (旧式图标 px, 自适应前景 px)
@@ -88,6 +87,12 @@ def main():
 
     src = Image.open(SRC).convert("RGB")
     fg = foreground_from(src)
+    # 自适应背景色：取源图四角平均色，与前景图底色衔接
+    w, h = src.size
+    corners = [src.getpixel(pt) for pt in
+               ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1))]
+    bg = tuple(sum(c[i] for c in corners) // 4 for i in range(3))
+    bg_hex = "#%02X%02X%02X" % bg
 
     for folder, (legacy_px, fg_px) in DENSITIES.items():
         out_dir = os.path.join(RES, folder)
@@ -106,7 +111,7 @@ def main():
               encoding="utf-8") as f:
         f.write('<?xml version="1.0" encoding="utf-8"?>\n'
                 "<resources>\n"
-                f'    <color name="ic_launcher_background">{BG_HEX}</color>\n'
+                f'    <color name="ic_launcher_background">{bg_hex}</color>\n'
                 "</resources>\n")
 
     # 自适应图标定义：背景用上面的颜色，前景用缩进安全区的形象图
@@ -129,7 +134,7 @@ def main():
             os.remove(path)
 
     print(f"已把 assets/icon.png 装进安卓工程（{len(DENSITIES)} 个密度，"
-          f"自适应背景 {BG_HEX}）")
+          f"自适应背景 {bg_hex}）")
     return 0
 
 
