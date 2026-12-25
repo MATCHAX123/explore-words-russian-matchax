@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>俄语炼词 · Explore Words Russian Matchax</title>
+<meta name="description" content="以一个俄语单词为研究入口，最大化挖掘准确、系统、可验证的语言知识。">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="topbar">
+  <button class="brand" data-nav="home" type="button">
+    <span class="brand-mark">炼</span>
+    <span class="brand-text"><strong>俄语炼词</strong><small>Explore Words Russian Matchax</small></span>
+  </button>
+  <nav class="topnav">
+    <button type="button" data-nav="home">首页</button>
+    <button type="button" data-nav="library">记忆库</button>
+    <button type="button" data-nav="profile">个人主页</button>
+    <button type="button" id="open-membership">会员</button>
+    <button type="button" data-nav="admin">后台</button>
+  </nav>
+</header>
+
+<div id="engine-banner" class="engine-banner hidden"></div>
+
+<main>
+  <!-- 首页：极简单词搜索 -->
+  <section id="view-home" class="view">
+    <div class="hero">
+      <p class="hero-kicker">单词是研究入口，不是研究边界</p>
+      <h1>输入一个俄语词<br>炼出它背后的知识网络</h1>
+      <form id="search-form" class="search-box" autocomplete="off">
+        <input id="search-input" type="text" placeholder="输入一个俄语单词，如 работать" aria-label="俄语单词">
+        <button type="submit" id="search-btn">开始研究</button>
+      </form>
+      <p id="search-error" class="form-error" role="alert"></p>
+      <p class="search-hint">只接受一个俄语词：西里尔字母、ё、重音符号、词内连字符。不接受句子和多词。</p>
+      <div class="hero-links">
+        <button type="button" class="ghost-btn" data-nav="library">打开记忆库</button>
+        <button type="button" class="ghost-btn" data-nav="profile">个人主页</button>
+      </div>
+      <div id="research-progress" class="progress hidden">
+        <div class="progress-bar"><span id="progress-fill"></span></div>
+        <p id="progress-text">正在研究…</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 研究工作台：三栏 -->
+  <section id="view-workbench" class="view hidden">
+    <div class="workbench">
+      <aside class="col-left card">
+        <div id="word-head"></div>
+        <h3 class="col-title">研究导航</h3>
+        <nav id="board-nav" class="board-nav"></nav>
+        <div class="workbench-actions">
+          <button type="button" id="btn-expand" class="primary-btn">继续探索</button>
+          <button type="button" id="btn-review" class="ghost-btn">运行质量审查</button>
+          <button type="button" id="btn-reresearch" class="ghost-btn">重新研究</button>
+        </div>
+        <p id="workbench-status" class="status-text"></p>
+      </aside>
+      <article class="col-center card" id="board-content"></article>
+      <aside class="col-right card" id="detail-panel"></aside>
+    </div>
+  </section>
+
+  <!-- 记忆库 -->
+  <section id="view-library" class="view hidden">
+    <div class="page-head">
+      <h2>记忆库</h2>
+      <div>
+        <input id="library-search" type="search" placeholder="搜索已研究的词…" aria-label="搜索记忆库">
+        <a class="ghost-btn link-btn" href="/api/export">导出 JSON</a>
+      </div>
+    </div>
+    <div id="library-list" class="library-grid"></div>
+  </section>
+
+  <!-- 个人主页 -->
+  <section id="view-profile" class="view hidden">
+    <div class="page-head"><h2>个人主页</h2></div>
+    <div class="profile-grid">
+      <form id="profile-form" class="card profile-card">
+        <label>昵称<input name="displayName" type="text" maxlength="50" placeholder="你的名字"></label>
+        <label>俄语水平
+          <select name="level">
+            <option value="">未设置</option>
+            <option>入门</option><option>A2</option><option>B1</option>
+            <option>B2</option><option>C1</option><option>C2 / 精通</option>
+          </select>
+        </label>
+        <label>学习目标<input name="goal" type="text" maxlength="200" placeholder="如：深入掌握俄语词汇系统"></label>
+        <label>学习偏好<textarea name="preferences" rows="3" maxlength="500" placeholder="如：多给搭配和语境，少讲初级变格"></textarea></label>
+        <button type="submit" class="primary-btn">保存资料</button>
+        <p id="profile-status" class="status-text"></p>
+      </form>
+      <div class="card profile-card">
+        <h3>研究进度</h3>
+        <div id="profile-stats"></div>
+        <h3>会员状态</h3>
+        <p id="profile-membership">免费版（真实支付未接入，会员为模拟流程）</p>
+        <button type="button" class="ghost-btn" id="profile-open-membership">查看会员方案</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 后台 -->
+  <section id="view-admin" class="view hidden">
+    <div class="page-head"><h2>管理员后台</h2></div>
+    <form id="admin-login-form" class="card admin-card">
+      <p class="muted">后台与前台分开，使用服务器环境变量 <code>ADMIN_PASSWORD</code> 登录。未设置该变量时后台禁用。</p>
+      <label>管理员口令<input name="password" type="password" autocomplete="current-password"></label>
+      <button type="submit" class="primary-btn">登录后台</button>
+      <p id="admin-login-status" class="status-text"></p>
+    </form>
+    <div id="admin-panel" class="hidden">
+      <div id="admin-stats" class="admin-stats"></div>
+      <div class="card admin-card">
+        <h3>词条管理 / 重音修订</h3>
+        <div id="admin-words"></div>
+      </div>
+      <div class="card admin-card">
+        <h3>运行日志（最近）</h3>
+        <div id="admin-audit" class="audit-list"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- 会员付费窗口：磨砂玻璃 -->
+<div id="membership-modal" class="modal hidden" role="dialog" aria-modal="true" aria-label="会员方案">
+  <div class="modal-backdrop" id="membership-backdrop"></div>
+  <div class="modal-glass">
+    <button type="button" class="modal-close" id="close-membership" aria-label="关闭">×</button>
+    <h2>俄语炼词会员</h2>
+    <p class="muted">真实支付尚未接入，价格待定。当前为可交互的模拟流程，确认订单不会扣款。</p>
+    <div class="plan-grid">
+      <button type="button" class="plan selected" data-plan="monthly">
+        <strong>月付</strong><span class="plan-price">价格待定</span>
+        <small>适合先试一个月深度研究</small>
+      </button>
+      <button type="button" class="plan" data-plan="yearly">
+        <strong>年付</strong><span class="plan-price">价格待定</span>
+        <small>适合长期积累知识网络</small>
+      </button>
+    </div>
+    <ul class="benefits">
+      <li>更高频次的 AI 深度研究与继续探索</li>
+      <li>独立质量审查与跨词迁移实验</li>
+      <li>记忆库导出与版本历史</li>
+    </ul>
+    <label class="pay-method">支付方式（模拟）
+      <select id="pay-method">
+        <option>银行卡</option><option>支付宝</option><option>微信支付</option>
+      </select>
+    </label>
+    <button type="button" class="primary-btn wide" id="confirm-order">确认订单（模拟，不扣款）</button>
+    <p id="order-status" class="status-text"></p>
+  </div>
+</div>
+
+<footer class="footer">
+  <span>俄语炼词 · Explore Words Russian Matchax</span>
+  <span>知识最大化，准确性优先 · 重音不确定时标注待核验</span>
+</footer>
+
+<script src="/app.js"></script>
+</body>
+</html>
