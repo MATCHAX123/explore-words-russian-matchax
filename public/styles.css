@@ -245,3 +245,103 @@ main { flex: 1; width: min(1280px, 100%); margin: 0 auto; padding: 28px 20px 48p
   .plan-grid { grid-template-columns: 1fr; }
   .page-head input[type="search"] { min-width: 0; width: 100%; margin: 0 0 8px; }
 }
+
+/* ---------- 开屏动画：娃娃蹦出 → Я 亮起 → 缓慢进入 ---------- */
+.splash {
+  position: fixed; inset: 0; z-index: 100;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background:
+    radial-gradient(720px 460px at 50% 30%, rgba(247, 232, 210, 0.95), rgba(247, 232, 210, 0) 70%),
+    linear-gradient(180deg, #f9efdb 0%, var(--paper) 55%, #e9dfc6 100%);
+  cursor: pointer; overflow: hidden;
+  transition: opacity 0.8s ease;
+}
+.splash.leaving { opacity: 0; pointer-events: none; }
+.splash.skip { transition-duration: 0.4s; }
+.splash-stage { position: relative; width: min(68vw, 340px); }
+.splash-mascot {
+  display: block; width: 100%; height: auto;
+  transform-origin: 50% 92%;
+  animation: splash-bounce 0.95s cubic-bezier(0.34, 1.4, 0.64, 1) both;
+}
+@keyframes splash-bounce {
+  0% { opacity: 0; transform: translateY(46vh) scale(0.55, 0.62); }
+  45% { opacity: 1; }
+  58% { transform: translateY(-20px) scale(1.05, 0.94); }
+  74% { transform: translateY(7px) scale(0.98, 1.03); }
+  87% { transform: translateY(-6px) scale(1.01, 0.99); }
+  100% { opacity: 1; transform: translateY(0) scale(1, 1); }
+}
+.splash-ya {
+  position: absolute; right: -6%; top: 34%;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(54px, 13vw, 84px); font-weight: 700; line-height: 1;
+  color: #d9a441;
+  opacity: 0;
+  animation:
+    splash-ya-in 0.8s ease 0.85s both,
+    splash-ya-glow 1.6s ease-in-out 1.65s infinite alternate;
+}
+@keyframes splash-ya-in {
+  from { opacity: 0; transform: translateY(16px) scale(0.6) rotate(-8deg); }
+  to { opacity: 1; transform: translateY(0) scale(1) rotate(0deg); }
+}
+@keyframes splash-ya-glow {
+  from { text-shadow: 0 0 6px rgba(217, 164, 65, 0.45), 0 0 18px rgba(217, 164, 65, 0.30); }
+  to { text-shadow: 0 0 14px rgba(232, 184, 75, 0.95), 0 0 38px rgba(232, 184, 75, 0.65), 0 0 64px rgba(232, 184, 75, 0.40); }
+}
+.splash-brand {
+  margin-top: 6px; display: flex; gap: 2px;
+  font-size: clamp(40px, 9vw, 58px); font-weight: 700; letter-spacing: 6px;
+  color: var(--green-900);
+}
+.splash-brand span { opacity: 0; animation: splash-letter 0.55s ease both; }
+.splash-brand span:nth-child(1) { animation-delay: 1.25s; }
+.splash-brand span:nth-child(2) { animation-delay: 1.33s; }
+.splash-brand span:nth-child(3) { animation-delay: 1.41s; }
+.splash-brand span:nth-child(4) { animation-delay: 1.49s; }
+.splash-brand span:nth-child(5) { animation-delay: 1.57s; }
+@keyframes splash-letter {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.splash-sub {
+  margin: 8px 0 0; color: var(--green-600);
+  font-size: 13px; letter-spacing: 4px; text-transform: uppercase;
+  opacity: 0; animation: splash-letter 0.6s ease 1.75s both;
+}
+.splash-skip {
+  position: absolute; bottom: 28px; margin: 0;
+  color: var(--muted); font-size: 12px; letter-spacing: 2px;
+  opacity: 0; animation: splash-letter 0.6s ease 1.9s both;
+}
+/* 顶栏品牌小图标（吉祥物） */
+.brand-mark-img {
+  width: 44px; height: 44px; border-radius: 12px; object-fit: cover;
+  object-position: 50% 28%; background: #f7e8d2;
+  border: 1px solid rgba(247, 241, 227, 0.35); flex: none;
+}
+/* 减少动态：不蹦跳，只淡入淡出 */
+@media (prefers-reduced-motion: reduce) {
+  .splash-mascot, .splash-ya, .splash-brand span, .splash-sub, .splash-skip {
+    animation: splash-fade 0.5s ease both;
+  }
+  .splash-ya { animation-delay: 0.2s; }
+  .splash-brand span { animation-delay: 0.35s; }
+  .splash-sub, .splash-skip { animation-delay: 0.45s; }
+  @keyframes splash-fade { from { opacity: 0; } to { opacity: 1; } }
+}
+
+/* ---------- 会员付款（微信收款码手动开通） ---------- */
+.pay-method input, .pay-method textarea {
+  display: block; width: 100%; margin-top: 7px; padding: 11px 14px;
+  border: 1px solid var(--line); border-radius: 12px; background: rgba(255, 255, 255, 0.8);
+  font: inherit; box-sizing: border-box;
+}
+.order-line { margin: 8px 0; color: var(--green-900); }
+.qr-box { display: grid; place-items: center; margin: 14px 0; }
+.qr-img { width: min(260px, 80%); border-radius: 16px; border: 1px solid var(--line); background: #fff; padding: 10px; }
+.qr-missing {
+  padding: 28px 20px; border: 1.5px dashed var(--line); border-radius: 16px;
+  color: var(--muted); text-align: center; line-height: 1.7; background: rgba(255,255,255,0.5);
+}

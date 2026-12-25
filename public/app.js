@@ -24,6 +24,7 @@ const state = {
   profile: {},
   adminToken: sessionStorage.getItem('adminToken') || '',
   plan: 'monthly',
+  currentOrder: null,
   answered: new Set(),
 };
 
@@ -540,6 +541,7 @@ async function loadProfile() {
       <div class="stat-row"><span>积累知识点</span><strong>${totalItems}</strong></div>
       <div class="stat-row"><span>已答引导题</span><strong>${state.profile.answeredQuestions || 0}</strong></div>
       <div class="stat-row"><span>最近研究</span><strong>${state.library[0] ? esc(state.library[0].word) : '暂无'}</strong></div>`;
+    refreshMembership();
   } catch (err) {
     $('#profile-status').textContent = err.message;
   }
@@ -564,30 +566,75 @@ $('#profile-form').addEventListener('submit', async (event) => {
   }
 });
 
-/* ---------- 会员窗口（模拟支付） ---------- */
+/* ---------- 会员（微信收款码 + 手动开通） ---------- */
 
-function openMembership() { $('#membership-modal').classList.remove('hidden'); }
+function membershipText(m) {
+  if (!m) return '';
+  if (m.isMember) return `会员有效期至 ${new Date(m.membershipExpiresAt).toLocaleDateString()}，研究不限次数。`;
+  return `免费版：今天还可新研究 ${m.remainingToday} 个词（每天 ${m.freeDailyLimit} 个），已研究词条不限查看。`;
+}
+
+async function refreshMembership() {
+  try {
+    const data = await api('/api/membership/status');
+    $('#profile-membership').textContent = membershipText(data.membership);
+    $('#membership-status-line').textContent = data.membership.isMember
+      ? membershipText(data.membership) + ' 续费再付 30 元可叠加 30 天。'
+      : '月付 30 元：微信扫码付款后提交凭证，管理员核对后手动开通 30 天。' + membershipText(data.membership);
+    if (data.latestOrder && (data.latestOrder.status === 'pending' || data.latestOrder.status === 'submitted')) {
+      showPayStep(data.latestOrder, data.membership.qrConfigured);
+    }
+    return data;
+  } catch (_) { return null; }
+}
+
+function showPayStep(order, qrConfigured) {
+  state.currentOrder = order;
+  $('#order-step-create').classList.add('hidden');
+  $('#order-step-pay').classList.remove('hidden');
+  $('#order-id').textContent = order.id;
+  $('#qr-box').innerHTML = qrConfigured
+    ? '<img src="wechat-pay-qr.png" alt="微信收款码" class="qr-img">'
+    : '<p class="qr-missing">收款码待配置：管理员尚未上传微信收款码，请稍后再试或联系管理员。</p>';
+  if (order.status === 'submitted') {
+    $('#order-status').textContent = '凭证已提交，等待管理员核对开通。开通后这里和个人主页会显示会员到期日。';
+  }
+}
+
+function openMembership() {
+  $('#membership-modal').classList.remove('hidden');
+  refreshMembership();
+}
 function closeMembership() { $('#membership-modal').classList.add('hidden'); }
 $('#open-membership').addEventListener('click', openMembership);
 $('#profile-open-membership').addEventListener('click', openMembership);
 $('#close-membership').addEventListener('click', closeMembership);
 $('#membership-backdrop').addEventListener('click', closeMembership);
-for (const plan of document.querySelectorAll('.plan')) {
-  plan.addEventListener('click', () => {
-    state.plan = plan.dataset.plan;
-    for (const p of document.querySelectorAll('.plan')) p.classList.toggle('selected', p === plan);
-  });
-}
 $('#confirm-order').addEventListener('click', async () => {
   const status = $('#order-status');
-  status.textContent = '正在创建模拟订单…';
+  status.textContent = '正在生成订单…';
   try {
     const data = await api('/api/membership/order', {
       method: 'POST',
-      body: JSON.stringify({ plan: state.plan, method: $('#pay-method').value }),
+      body: JSON.stringify({ plan: 'monthly', contact: $('#order-contact').value.trim() }),
     });
-    status.textContent = `模拟订单 ${data.order.id} 已创建（${data.order.planName}）。${data.order.note}`;
-    $('#profile-membership').textContent = `已创建模拟订单（${data.order.planName}），真实支付未接入，未扣款。`;
+    showPayStep(data.order, data.membership.qrConfigured);
+    status.textContent = '订单已生成，请扫码付款 30 元，备注写订单号，然后提交凭证说明。';
+  } catch (err) {
+    status.textContent = err.message;
+  }
+});
+$('#submit-proof').addEventListener('click', async () => {
+  const status = $('#order-status');
+  if (!state.currentOrder) { status.textContent = '请先生成订单。'; return; }
+  status.textContent = '正在提交凭证…';
+  try {
+    const data = await api('/api/membership/order/submit', {
+      method: 'POST',
+      body: JSON.stringify({ orderId: state.currentOrder.id, proofNote: $('#order-proof').value.trim() }),
+    });
+    state.currentOrder = data.order;
+    status.textContent = '凭证已提交，等待管理员核对开通。开通后个人主页会显示会员到期日。';
   } catch (err) {
     status.textContent = err.message;
   }
@@ -620,13 +667,13 @@ $('#admin-login-form').addEventListener('submit', async (event) => {
 
 async function loadAdmin() {
   try {
-    const [statsData, wordsData] = await Promise.all([
-      adminApi('/api/admin/stats'), adminApi('/api/admin/words'),
+    const [statsData, wordsData, ordersData] = await Promise.all([
+      adminApi('/api/admin/stats'), adminApi('/api/admin/words'), adminApi('/api/admin/orders'),
     ]);
     const s = statsData.stats;
     $('#admin-panel').classList.remove('hidden');
     $('#admin-stats').innerHTML = [
-      [s.words, '词条'], [s.reviews, '审查报告'], [s.orders, '模拟订单'],
+      [s.words, '词条'], [s.reviews, '审查报告'], [s.pendingOrders || 0, '待处理订单'],
       [s.database, '数据库模式'], [s.geminiConfigured ? s.geminiModel : '未配置', 'Gemini'],
       [Math.floor(s.uptimeSeconds / 60) + ' 分钟', '运行时长'],
     ].map(([value, label]) =>
@@ -645,6 +692,38 @@ async function loadAdmin() {
         </div>
       </div>`).join('')
       : '<p class="empty-note">还没有词条。用户研究后会出现在这里。</p>';
+
+    const statusName = { pending: '待付款', submitted: '待核对', approved: '已开通', rejected: '已拒绝', simulated: '旧模拟订单' };
+    $('#admin-orders').innerHTML = ordersData.orders.length ? ordersData.orders.map((o) => `
+      <div class="admin-word">
+        <h4>${esc(o.id)} <span class="badge">${esc(statusName[o.status] || o.status)}</span></h4>
+        <p class="muted">金额 ${esc(o.amount != null ? o.amount + ' 元' : '—')} · 联系方式 ${esc(o.contact || '—')} · 下单 ${esc(new Date(o.createdAt).toLocaleString())}${o.submittedAt ? ' · 提交凭证 ' + esc(new Date(o.submittedAt).toLocaleString()) : ''}</p>
+        ${o.proofNote ? `<p class="muted">凭证说明：${esc(o.proofNote)}</p>` : ''}
+        ${o.status === 'approved' ? `<p class="muted">会员到期：${esc(new Date(o.membershipExpiresAt).toLocaleDateString())}</p>` : ''}
+        ${(o.status === 'pending' || o.status === 'submitted') ? `<div class="row">
+          <button type="button" class="primary-btn" data-order-confirm="${esc(o.id)}">确认开通 30 天</button>
+          <button type="button" class="danger-btn" data-order-reject="${esc(o.id)}">拒绝</button>
+        </div>` : ''}
+      </div>`).join('')
+      : '<p class="empty-note">还没有会员订单。</p>';
+    for (const btn of document.querySelectorAll('[data-order-confirm]')) {
+      btn.addEventListener('click', async () => {
+        if (!confirm(`确认已收到订单 ${btn.dataset.orderConfirm} 的 30 元付款并开通会员 30 天？`)) return;
+        try {
+          await adminApi('/api/admin/orders/confirm', { method: 'POST', body: JSON.stringify({ orderId: btn.dataset.orderConfirm }) });
+          loadAdmin(); refreshMembership();
+        } catch (err) { alert(err.message); }
+      });
+    }
+    for (const btn of document.querySelectorAll('[data-order-reject]')) {
+      btn.addEventListener('click', async () => {
+        if (!confirm(`确定拒绝订单 ${btn.dataset.orderReject}？`)) return;
+        try {
+          await adminApi('/api/admin/orders/reject', { method: 'POST', body: JSON.stringify({ orderId: btn.dataset.orderReject }) });
+          loadAdmin();
+        } catch (err) { alert(err.message); }
+      });
+    }
     $('#admin-audit').innerHTML = (s.audit || []).map((entry) =>
       `<div>${esc(new Date(entry.at).toLocaleString())} · ${esc(entry.action)} ${esc(entry.detail)}</div>`
     ).join('') || '暂无日志。';
@@ -681,6 +760,25 @@ async function loadAdmin() {
     }
   }
 }
+
+/* ---------- 开屏：娃娃蹦出 → Я 亮起 → 缓慢进入（点击跳过） ---------- */
+(function initSplash() {
+  const splash = document.getElementById('splash');
+  if (!splash || splash.classList.contains('hidden')) return;
+  try { sessionStorage.setItem('slovo-splash-seen', '1'); } catch (e) { /* 忽略 */ }
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let done = false;
+  const leave = (fast) => {
+    if (done) return;
+    done = true;
+    if (fast) splash.classList.add('skip');
+    splash.classList.add('leaving');
+    setTimeout(() => splash.remove(), fast ? 450 : 850);
+  };
+  splash.addEventListener('click', () => leave(true));
+  // 动画约 2.35s 演完（蹦出 0.95 + Я 亮起 + 品牌淡入 + 停留），再 0.8s 缓慢淡出
+  setTimeout(() => leave(false), reduced ? 1100 : 2350);
+})();
 
 /* ---------- 启动 ---------- */
 // 导出链接在 App 内也要指向线上后端（网页版 API_BASE 为空，href 不变）

@@ -8,9 +8,27 @@
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
+<!-- 开屏：娃娃蹦出 → Я 亮起 → Slovo 淡入 → 缓慢进入主页（点击跳过） -->
+<div id="splash" class="splash" aria-hidden="true">
+  <div class="splash-stage">
+    <img class="splash-mascot" src="mascot.png" alt="">
+    <span class="splash-ya">Я</span>
+  </div>
+  <div class="splash-brand" aria-hidden="true"><span>S</span><span>l</span><span>o</span><span>v</span><span>o</span></div>
+  <p class="splash-sub">Russian Word Research</p>
+  <p class="splash-skip">轻触跳过</p>
+</div>
+<script>
+  // 同一会话只播一次（App 冷启动/新会话会播，刷新不重播），避免开屏闪现
+  try {
+    if (sessionStorage.getItem('slovo-splash-seen')) {
+      document.getElementById('splash').classList.add('hidden');
+    }
+  } catch (e) { /* sessionStorage 不可用时照常播放 */ }
+</script>
 <header class="topbar">
   <button class="brand" data-nav="home" type="button">
-    <span class="brand-mark">S</span>
+    <img class="brand-mark-img" src="mascot.png" alt="Slovo 吉祥物">
     <span class="brand-text"><strong>Slovo</strong><small>Russian Word Research</small></span>
   </button>
   <nav class="topnav">
@@ -100,7 +118,7 @@
         <h3>研究进度</h3>
         <div id="profile-stats"></div>
         <h3>会员状态</h3>
-        <p id="profile-membership">免费版（真实支付未接入，会员为模拟流程）</p>
+        <p id="profile-membership">免费版：每天可新研究 3 个词，已研究词条不限查看。</p>
         <button type="button" class="ghost-btn" id="profile-open-membership">查看会员方案</button>
       </div>
     </div>
@@ -117,6 +135,10 @@
     </form>
     <div id="admin-panel" class="hidden">
       <div id="admin-stats" class="admin-stats"></div>
+      <div class="card admin-card">
+        <h3>会员订单（微信收款码手动开通）</h3>
+        <div id="admin-orders"></div>
+      </div>
       <div class="card admin-card">
         <h3>词条管理 / 重音修订</h3>
         <div id="admin-words"></div>
@@ -135,28 +157,33 @@
   <div class="modal-glass">
     <button type="button" class="modal-close" id="close-membership" aria-label="关闭">×</button>
     <h2>Slovo 会员</h2>
-    <p class="muted">真实支付尚未接入，价格待定。当前为可交互的模拟流程，确认订单不会扣款。</p>
+    <p class="muted" id="membership-status-line">月付 30 元：微信扫码付款后提交凭证，管理员核对后手动开通 30 天。免费版每天可新研究 3 个词。</p>
     <div class="plan-grid">
       <button type="button" class="plan selected" data-plan="monthly">
-        <strong>月付</strong><span class="plan-price">价格待定</span>
-        <small>适合先试一个月深度研究</small>
-      </button>
-      <button type="button" class="plan" data-plan="yearly">
-        <strong>年付</strong><span class="plan-price">价格待定</span>
-        <small>适合长期积累知识网络</small>
+        <strong>月付</strong><span class="plan-price">30 元/月</span>
+        <small>不限研究次数，适合深度研究</small>
       </button>
     </div>
     <ul class="benefits">
-      <li>更高频次的 AI 深度研究与继续探索</li>
+      <li>不限次数 AI 深度研究与继续探索</li>
       <li>独立质量审查与跨词迁移实验</li>
       <li>记忆库导出与版本历史</li>
     </ul>
-    <label class="pay-method">支付方式（模拟）
-      <select id="pay-method">
-        <option>银行卡</option><option>支付宝</option><option>微信支付</option>
-      </select>
-    </label>
-    <button type="button" class="primary-btn wide" id="confirm-order">确认订单（模拟，不扣款）</button>
+    <div id="order-step-create">
+      <label class="pay-method">联系方式（微信昵称或邮箱，必填）
+        <input id="order-contact" type="text" maxlength="100" placeholder="如：微信昵称 leven">
+      </label>
+      <button type="button" class="primary-btn wide" id="confirm-order">生成订单</button>
+    </div>
+    <div id="order-step-pay" class="hidden">
+      <p class="order-line">订单号：<strong id="order-id"></strong>（付款备注请写订单号）</p>
+      <p class="order-line">金额：<strong>30 元</strong>，微信扫码支付：</p>
+      <div id="qr-box" class="qr-box"></div>
+      <label class="pay-method">付款凭证说明（必填）
+        <textarea id="order-proof" rows="3" maxlength="500" placeholder="如：微信昵称 leven，今天 21:30 已付款，备注写了订单号"></textarea>
+      </label>
+      <button type="button" class="primary-btn wide" id="submit-proof">已付款，提交凭证</button>
+    </div>
     <p id="order-status" class="status-text"></p>
   </div>
 </div>
